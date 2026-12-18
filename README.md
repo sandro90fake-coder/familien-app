@@ -46,6 +46,7 @@ Das Skript meldet sich mit dem Familien-Login an (siehe Schritt 5), es braucht k
    - `FB_EMAIL`: E-Mail des Familien-Logins
    - `FB_PASSWORD`: Passwort des Familien-Logins
    - `MAILS`: E-Mail-Adressen der Personen, z. B. `{"claudia@beispiel.ch":"C","sandro@beispiel.ch":"S"}`
+   - `CALENDAR_ID` (nur nötig, wenn das Skript **nicht** im App-Konto läuft, z. B. weil Google dort Apps Script sperrt): `familie.scarpatetti.app@gmail.com`. Dafür im App-Konto unter Kalender › Einstellungen › «Für bestimmte Personen freigeben» das Konto eintragen, in dem das Skript läuft (Berechtigung «Alle Termindetails sehen»), und dort die Einladung zum Kalender annehmen.
 4. Oben die Funktion `setup` wählen › **Ausführen**. Die Berechtigungen bestätigen (Erweitert › Zugriff erlauben). Das legt einen Trigger an, der alle 15 Minuten läuft und Termine von gestern bis in 120 Tage abgleicht.
 5. Danach einmal von Hand testen: Funktion `syncInvites` wählen › **Ausführen**, dann unter **Ausführungen** prüfen, dass der Lauf ohne Fehler endet.
 6. Von einem privaten Konto eine Testeinladung «Nino: Test» an `familie.scarpatetti.app@gmail.com` schicken, `syncInvites` nochmals ausführen und prüfen, dass der Termin in der App bei Nino erscheint.

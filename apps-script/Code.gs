@@ -258,9 +258,21 @@ function zurichMidnightIso_(d) {
   return ymd + "T00:00:00" + offset;
 }
 
-function readCalendarEvents_(from, to) {
+// Skripteigenschaft CALENDAR_ID (optional): Kalender des App-Kontos, wenn das Skript in einem
+// anderen Google-Konto läuft (z.B. familie.scarpatetti.app@gmail.com, mit diesem Konto geteilt).
+// Ohne CALENDAR_ID wird der Standardkalender des Kontos gelesen, in dem das Skript läuft.
+function appCalendar_(calendarId) {
+  if (!calendarId) return CalendarApp.getDefaultCalendar();
+  var cal = CalendarApp.getCalendarById(calendarId);
+  if (!cal) {
+    throw new Error("Kalender " + calendarId + " nicht gefunden. Ist er mit diesem Google-Konto geteilt und unter «Weitere Kalender» hinzugefügt?");
+  }
+  return cal;
+}
+
+function readCalendarEvents_(from, to, calendarId) {
   var iso = function (d) { return Utilities.formatDate(d, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX"); };
-  return CalendarApp.getDefaultCalendar().getEvents(from, to).map(function (ev) {
+  return appCalendar_(calendarId).getEvents(from, to).map(function (ev) {
     var creators = ev.getCreators();
     var allDay = ev.isAllDayEvent();
     // Ganztägig: Kalendertage statt Zeitpunkte (unabhängig von der Zeitzone des App-Kontos), Ende exklusiv
@@ -301,7 +313,7 @@ function syncInvites() {
   var from = win.from;
   var to = win.to;
   var existing = fetchExistingInvites_(props.FB_PROJECT, token, from, to);
-  var plan = planSync(readCalendarEvents_(from, to), existing, nowIso, mails,
+  var plan = planSync(readCalendarEvents_(from, to, props.CALENDAR_ID), existing, nowIso, mails,
     { from: from.toISOString(), to: to.toISOString() });
   if (plan.skippedDeletes) console.warn("Kalender leer gelesen, Löschungen übersprungen");
   plan.upserts.forEach(function (u) {
