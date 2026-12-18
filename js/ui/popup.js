@@ -2,7 +2,7 @@ import { store } from "../store.js";
 import { PEOPLE, ALL } from "../config.js";
 import { h, icon, avatar } from "./dom.js";
 import { isBareRoute } from "./shell.js";
-import { toDate, whenText, inviterName } from "./fmt.js";
+import { toDate, whenText, inviterName, titleOf } from "./fmt.js";
 
 const dismissed = new Set();   // in dieser Seitensitzung schon gezeigte/erledigte Termine
 let dialog = null;
@@ -36,7 +36,7 @@ function open(e) {
   dialog = h("dialog", { class: "popup", "data-id": e.id, "aria-labelledby": "poptitle" },
     h("div", { class: "pop-head" },
       h("div", { class: "pop-ic" }, icon("mail", 24, 2.2)),
-      h("div", {}, h("div", { class: "pop-kicker" }, "Neuer Termin ohne Person"), h("h2", { id: "poptitle" }, e.title))),
+      h("div", {}, h("div", { class: "pop-kicker" }, "Neuer Termin ohne Person"), h("h2", { id: "poptitle" }, titleOf(e)))),
     h("div", { class: "pop-sub" }, `${whenText(e)} · ${who}. Für wen ist der Termin?`),
     h("div", { class: "pop-grid" }, pick,
       h("button", { class: "pop-all", "data-pick": "ALL", onclick: assign([...ALL]) }, "Alle")),

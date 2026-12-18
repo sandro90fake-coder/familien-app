@@ -2,8 +2,12 @@ import { store } from "../../store.js";
 import { PEOPLE, ALL } from "../../config.js";
 import { registerView } from "../shell.js";
 import { h, icon, avatar } from "../dom.js";
-import { whenText, peopleOf, namesOf, inviterName } from "../fmt.js";
+import { whenText, peopleOf, namesOf, inviterName, titleOf } from "../fmt.js";
 import { openNewEvent } from "../new-event.js";
+
+const rerender = () => store._emit();
+let focusTitle = false;    // Eingabefeld nur beim Start der Bearbeitung fokussieren, nicht bei jedem Neuzeichnen
+let editingTitle = null;   // Termin-ID, deren Titel gerade bearbeitet wird (übersteht Neuzeichnen)
 
 registerView("termin", (state, params) => {
   const back = h("a", { class: "back", href: "#/heute" }, icon("back", 20, 2.5), "Heute");
@@ -26,7 +30,8 @@ registerView("termin", (state, params) => {
     source = h("div", { class: "src" },
       h("div", { class: "src-ic" }, icon("mail", 20, 2)),
       h("div", {},
-        h("div", { class: "src-h" }, e.invitedBy ? `Aus Einladung von ${inviterName(e)}` : "Aus Einladung"),
+        h("div", { class: "src-h" }, e.invitedBy ? `Aus Einladung von ${inviterName(e)}`
+          : e.subject ? "Aus Einladung" : "Aus Einladung (Betreff und Absender nicht lesbar)"),
         e.subject && h("div", { class: "src-s" }, `Betreff «${e.subject}»` +
           (!e.manual && cur.length ? ` · automatisch ${namesOf(cur)} zugeordnet` : ""))));
   }
@@ -34,8 +39,30 @@ registerView("termin", (state, params) => {
   const own = e.source === "app" ? h("div", { class: "t-own" },
     h("button", { type: "button", class: "pop-later", "data-edit-event": true, onclick: () => openNewEvent(new Date(), e) }, "Bearbeiten"),
     h("button", { type: "button", class: "pop-later td-del", "data-delete-event": true, onclick: () => openNewEvent(new Date(), e, { confirmDelete: true }) }, "Löschen")) : null;
+  const heading = () => {
+    if (e.source === "app") return h("div", { class: "t-title" }, h("h1", {}, titleOf(e)));   // eigene Termine: «Bearbeiten»
+    if (editingTitle !== e.id) {
+      return h("div", { class: "t-title" }, h("h1", {}, titleOf(e)),
+        h("button", { type: "button", class: "pop-later t-title-edit", "data-edit-title": true, onclick: () => { editingTitle = e.id; focusTitle = true; rerender(); } }, "Titel ändern"));
+    }
+    const input = h("input", { type: "text", "data-title-input": true, "aria-label": "Titel", autocomplete: "off", value: String(e.title || "") });
+    const error = h("p", { class: "error", role: "alert", "data-title-error": true });
+    const save = () => {
+      const title = input.value.trim();
+      if (!title) { error.textContent = "Bitte Titel eingeben"; input.focus(); return; }
+      editingTitle = null;
+      store.saveEvent(e.id, { title, titleManual: true });
+      rerender();
+    };
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save(); } });
+    if (focusTitle) { focusTitle = false; setTimeout(() => input.focus(), 0); }
+    return h("div", { class: "t-title-form" }, input, error,
+      h("div", { class: "t-own" },
+        h("button", { type: "button", class: "pop-later", "data-title-save": true, onclick: save }, "Speichern"),
+        h("button", { type: "button", class: "pop-later", "data-title-cancel": true, onclick: () => { editingTitle = null; rerender(); } }, "Abbrechen")));
+  };
   return h("div", { "data-view": "termin", class: "stack" }, back,
-    h("div", {}, h("h1", {}, e.title),
+    h("div", {}, heading(),
       h("div", { class: "t-when" }, icon("clock", 18), whenText(e)),
       e.location && h("div", { class: "t-where", "data-location": true }, `Ort: ${e.location}`)),
     own,

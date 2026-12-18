@@ -77,7 +77,7 @@ function samePeople_(a, b) {
  * calEvents: {uid, recurring, start, end, allDay, subject, location, creatorEmail}
  *   start/end sind bereits ISO-Strings in Europe/Zurich (im GAS-Teil mit Utilities.formatDate
  *   erzeugt); der Datumsschlüssel für Serien-IDs ist darum start.slice(0, 10).
- * existingDocs: {id, people, manual, deleted, deletedBy, start, end, title, subject, allDay,
+ * existingDocs: {id, people, manual, titleManual, deleted, deletedBy, start, end, title, subject, allDay,
  *   location, invitedBy} (start/end als ISO-Strings)
  * win: {from, to} ISO – nur Dokumente mit start in diesem Fenster können als verschwunden gelten.
  * Ergebnis: {upserts, deletes, skippedDeletes}; deletes werden mit deleted:true, deletedBy:"script" geschrieben.
@@ -114,11 +114,13 @@ function planSync(calEvents, existingDocs, nowIso, mails, win) {
       fields.source = "invite";
     } else {
       var peopleToo = old.manual !== true;
+      var titleToo = old.titleManual !== true;   // in der App geänderter Titel hat Vorrang
       if (peopleToo) fields.people = parsed.people;
+      if (!titleToo) delete fields.title;
       if (old.deleted) {
         fields.deletedBy = null; // vom Skript gelöscht, kommt zurück
       } else if (
-        old.title === parsed.title && old.subject === ev.subject &&
+        (!titleToo || old.title === parsed.title) && old.subject === ev.subject &&
         sameInstant_(old.start, ev.start) && sameInstant_(old.end, ev.end) &&
         !!old.allDay === !!ev.allDay && (old.location || "") === location &&
         (old.invitedBy || "") === invitedBy &&
@@ -232,6 +234,7 @@ function fetchExistingInvites_(project, token, from, to) {
       id: row.document.name.split("/").pop(),
       people: people,
       manual: !!(f.manual && f.manual.booleanValue),
+      titleManual: !!(f.titleManual && f.titleManual.booleanValue),
       deleted: !!(f.deleted && f.deleted.booleanValue),
       deletedBy: f.deletedBy ? f.deletedBy.stringValue : "",
       start: f.start ? f.start.timestampValue : "",
@@ -303,7 +306,7 @@ function patchDoc_(project, token, id, fields, mask) {
   }
 }
 
-function syncInvites() {
+function syncInvitesBody_() {
   var props = PropertiesService.getScriptProperties().getProperties();
   var mails = props.MAILS ? JSON.parse(props.MAILS) : {};
   var token = fbSignIn_(props);
@@ -327,4 +330,42 @@ function syncInvites() {
         ["deleted", "deletedBy", "updatedAt"]);
     } catch (e) { console.error("Fehler bei " + id + ": " + e); }
   });
+}
+
+/** Zeitgesteuerter Lauf: nie gleichzeitig mit dem Knopf «Termine abholen» (doGet). */
+function syncInvites() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) { console.warn("Abgleich läuft bereits, übersprungen"); return; }
+  try { syncInvitesBody_(); }
+  finally { lock.releaseLock(); }
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Web-App für den Knopf «Termine abholen»: nur mit dem richtigen Schlüssel (Skripteigenschaft SYNC_KEY). */
+function doGet(e) {
+  var key = PropertiesService.getScriptProperties().getProperty("SYNC_KEY");
+  var given = e && e.parameter ? e.parameter.key : undefined;
+  if (!key || given !== key) return jsonOut_({ ok: false, error: "forbidden" });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return jsonOut_({ ok: true, busy: true });
+  try {
+    syncInvitesBody_();
+    return jsonOut_({ ok: true, at: new Date().toISOString() });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Einmal ausführen: erzeugt den Schlüssel für den Knopf und speichert ihn als Skripteigenschaft SYNC_KEY. */
+function createSyncKey() {
+  var key = Utilities.getUuid().replace(/-/g, "");
+  PropertiesService.getScriptProperties().setProperty("SYNC_KEY", key);
+  Logger.log("Schlüssel gespeichert. Link für die App: <Web-App-URL>?key=" + key +
+    " (Web-App-URL steht unter Bereitstellen › Bereitstellungen verwalten).");
+  return key;
 }

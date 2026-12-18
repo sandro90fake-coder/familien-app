@@ -131,8 +131,8 @@ test("mapInvitedBy", () => {
 });
 
 // ---- I/O-Schicht mit Attrappen (Quote, Zeitfenster, Ganztägig) ----
-function gasEnv({ events = [], rows = [], scriptTz = "Europe/Zurich" } = {}) {
-  const calls = { fetch: [], getEvents: null, triggers: [] };
+function gasEnv({ events = [], rows = [], scriptTz = "Europe/Zurich", lockFree = true, props = {} } = {}) {
+  const calls = { fetch: [], getEvents: null, triggers: [], lock: [], stored: {}, logs: [] };
   const fmt = (d, tz, f) => {
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit",
       day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "longOffset" }).formatToParts(d).map((x) => [x.type, x.value]));
@@ -143,10 +143,17 @@ function gasEnv({ events = [], rows = [], scriptTz = "Europe/Zurich" } = {}) {
   };
   const env = {
     console,
-    Utilities: { formatDate: fmt },
+    Utilities: { formatDate: fmt, getUuid: () => "12345678-1234-1234-1234-123456789abc" },
     Session: { getScriptTimeZone: () => scriptTz },
-    PropertiesService: { getScriptProperties: () => ({ getProperties: () => ({ FB_API_KEY: "k", FB_PROJECT: "p", FB_EMAIL: "e", FB_PASSWORD: "w" }) }) },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperties: () => ({ FB_API_KEY: "k", FB_PROJECT: "p", FB_EMAIL: "e", FB_PASSWORD: "w", ...props }),
+      getProperty: (k) => props[k] ?? null,
+      setProperty: (k, v) => { calls.stored[k] = v; },
+    }) },
+    ContentService: { MimeType: { JSON: "JSON" }, createTextOutput: (txt) => ({ txt, setMimeType(m) { this.mime = m; return this; } }) },
+    Logger: { log: (m) => calls.logs.push(m) },
     CalendarApp: { getDefaultCalendar: () => ({ getEvents: (a, b) => { calls.getEvents = [a, b]; return events; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => { calls.lock.push("try"); return lockFree; }, releaseLock: () => calls.lock.push("release") }) },
     ScriptApp: {
       getProjectTriggers: () => [],
       newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: (n) => ({ create: () => calls.triggers.push([fn, n]) }) }) }),
@@ -260,4 +267,93 @@ test("laufender Termin (vor 3 Tagen begonnen, manuell zugewiesen): keine Neuanla
   assert.ok(!r2.upserts[0].updateMask.includes("people") && !r2.upserts[0].updateMask.includes("prompted") && !r2.upserts[0].updateMask.includes("manual"));
   // von der App gelöscht: bleibt gelöscht
   assert.deepEqual(plan([calEv], [{ ...old, deleted: true, deletedBy: "app" }]).upserts, []);
+});
+
+test("titleManual: Titel wird nie überschrieben, übrige Felder schon", () => {
+  const calEv = ev({ subject: "Nino: Zahnarzt neu" });
+  const id = "gcal_" + ctx.hashUid(calEv.uid);
+  const old = { id, people: ["N"], manual: false, titleManual: true, deleted: false, deletedBy: "",
+    start: "2026-12-20T10:00:00+01:00", end: "2026-12-20T11:00:00+01:00", title: "Mein Titel", subject: "Nino: Zahnarzt",
+    allDay: false, location: "Praxis", invitedBy: "C" };
+  const r = plan([calEv], [old]);
+  assert.equal(r.upserts.length, 1);                       // Betreff hat sich geändert
+  assert.ok(!r.upserts[0].updateMask.includes("title") && !("title" in r.upserts[0].fields));
+  assert.ok(r.upserts[0].updateMask.includes("subject"));
+  // neue Zeit wird weiter übernommen
+  const r2 = plan([ev({ start: "2026-12-20T12:00:00+01:00", end: "2026-12-20T13:00:00+01:00" })], [old]);
+  assert.ok(r2.upserts[0].updateMask.includes("start") && !r2.upserts[0].updateMask.includes("title"));
+  // nur Titeldifferenz (Betreff unverändert): keine Änderung
+  assert.deepEqual(plan([ev()], [old]).upserts, []);
+  // ohne titleManual wird der Titel aktualisiert
+  const r3 = plan([calEv], [{ ...old, titleManual: false }]);
+  assert.ok(r3.upserts[0].updateMask.includes("title") && r3.upserts[0].fields.title === "Zahnarzt neu");
+});
+
+test("fetchExistingInvites_ liest titleManual", () => {
+  const now = new Date();
+  const row = { document: { name: "x/events/a", fields: { source: { stringValue: "invite" }, titleManual: { booleanValue: true },
+    start: { timestampValue: new Date(now.getTime() + 864e5).toISOString() }, end: { timestampValue: new Date(now.getTime() + 864e5 + 36e5).toISOString() } } } };
+  const { c } = gasEnv({ rows: [row] });
+  const r = j(c.fetchExistingInvites_("p", "t", new Date(now.getTime() - 864e5), new Date(now.getTime() + 120 * 864e5)));
+  assert.equal(r[0].titleManual, true);
+});
+
+// ---- Knopf «Termine abholen»: doGet, Sperre, Schlüssel ----
+const out = (r) => ({ mime: r.mime, body: JSON.parse(r.txt) });
+
+test("doGet: ohne SYNC_KEY oder mit falschem Schlüssel verboten, nichts wird abgeholt", () => {
+  for (const [props, e] of [[{}, { parameter: { key: "x" } }], [{ SYNC_KEY: "geheim" }, { parameter: {} }],
+    [{ SYNC_KEY: "geheim" }, { parameter: { key: "falsch" } }], [{ SYNC_KEY: "geheim" }, undefined], [{}, { parameter: {} }]]) {
+    const { c, calls } = gasEnv({ props });
+    const r = out(c.doGet(e));
+    assert.deepEqual(r.body, { ok: false, error: "forbidden" });
+    assert.equal(r.mime, "JSON");
+    assert.equal(calls.fetch.length, 0);
+    assert.deepEqual(calls.lock, []);
+  }
+});
+
+test("doGet: richtiger Schlüssel → Abgleich mit Sperre, ok mit Zeitstempel", () => {
+  const { c, calls } = gasEnv({ props: { SYNC_KEY: "geheim" } });
+  const r = out(c.doGet({ parameter: { key: "geheim" } }));
+  assert.equal(r.body.ok, true);
+  assert.ok(!Number.isNaN(Date.parse(r.body.at)));
+  assert.deepEqual(calls.lock, ["try", "release"]);
+  assert.ok(calls.fetch.some((f) => f.url.includes("signInWithPassword")));
+});
+
+test("doGet: Sperre belegt → busy, kein Abgleich, keine Freigabe", () => {
+  const { c, calls } = gasEnv({ props: { SYNC_KEY: "geheim" }, lockFree: false });
+  assert.deepEqual(out(c.doGet({ parameter: { key: "geheim" } })).body, { ok: true, busy: true });
+  assert.equal(calls.fetch.length, 0);
+  assert.deepEqual(calls.lock, ["try"]);
+});
+
+test("doGet: Fehler im Abgleich → ok:false mit Meldung, Sperre wird freigegeben", () => {
+  const { c, calls } = gasEnv({ props: { SYNC_KEY: "geheim" } });
+  c.UrlFetchApp.fetch = () => ({ getResponseCode: () => 400, getContentText: () => "kaputt" });
+  const r = out(c.doGet({ parameter: { key: "geheim" } })).body;
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Anmeldung fehlgeschlagen/);
+  assert.deepEqual(calls.lock, ["try", "release"]);
+});
+
+test("syncInvites (Trigger) nimmt dieselbe Sperre; belegt → übersprungen", () => {
+  const a = gasEnv();
+  a.c.syncInvites();
+  assert.deepEqual(a.calls.lock, ["try", "release"]);
+  assert.ok(a.calls.fetch.length > 0);
+  const b = gasEnv({ lockFree: false });
+  b.c.syncInvites();
+  assert.equal(b.calls.fetch.length, 0);
+  assert.deepEqual(b.calls.lock, ["try"]);
+});
+
+test("createSyncKey: 32 Zeichen ohne Bindestriche, als SYNC_KEY gespeichert, Hinweis im Protokoll", () => {
+  const { c, calls } = gasEnv();
+  const key = c.createSyncKey();
+  assert.match(key, /^[0-9a-f]{32}$/);
+  assert.equal(calls.stored.SYNC_KEY, key);
+  assert.ok(calls.logs[0].includes("?key=" + key));
+  assert.ok(calls.logs[0].includes("Schlüssel gespeichert. Link für die App:"));
 });

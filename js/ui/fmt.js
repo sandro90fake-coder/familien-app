@@ -48,3 +48,6 @@ export const isUnassigned = (e) => !e.deleted && (e.people || []).length === 0;
 
 /** Absender einer Einladung: Personenschlüssel (C/S/M/N) → Name, sonst der Text (z. B. E-Mail-Adresse). */
 export const inviterName = (e) => (PEOPLE[e.invitedBy] && PEOPLE[e.invitedBy].name) || e.invitedBy || "";
+
+/** Anzeigetitel eines Termins: leerer Titel → «Ohne Titel». */
+export const titleOf = (e) => (e && String(e.title || "").trim()) || "Ohne Titel";

@@ -36,7 +36,7 @@ function eventItem(e, date) {
   if (end < start) end = start;
   const key = dayKey(date);
   const startKey = dayKey(start);
-  const base = { kind: "event", id: e.id, title: e.title, invite: e.source === "invite", people };
+  const base = { kind: "event", id: e.id, title: e.title && String(e.title).trim() ? e.title : "Ohne Titel", invite: e.source === "invite", people };
 
   if (e.allDay) {
     // Ende exklusiv, wenn es Mitternacht eines späteren Tags ist (Kalender-Konvention).

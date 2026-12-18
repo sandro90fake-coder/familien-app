@@ -2,7 +2,7 @@ import { store } from "../../store.js";
 import { PEOPLE, ALL } from "../../config.js";
 import { registerView } from "../shell.js";
 import { h, icon } from "../dom.js";
-import { whenText, isUnassigned, peopleOf, namesOf, toDate, inviterName } from "../fmt.js";
+import { whenText, isUnassigned, peopleOf, namesOf, toDate, inviterName, titleOf } from "../fmt.js";
 
 const justAssigned = new Set();   // in dieser Seitensitzung hier zugewiesen
 
@@ -23,7 +23,7 @@ function card(e) {
     h("button", { class: "q-pick", "data-pick": k, "aria-label": p.name,
       style: { background: p.tint, color: p.dark, borderColor: p.strong }, onclick: () => assign(e, [k]) }, k));
   return h("div", { class: "unassigned", "data-unassigned": e.id },
-    h("div", {}, h("a", { class: "u-title", href: `#/termin/${encodeURIComponent(e.id)}` }, e.title),
+    h("div", {}, h("a", { class: "u-title", href: `#/termin/${encodeURIComponent(e.id)}` }, titleOf(e)),
       h("div", { class: "u-when" }, whenText(e))),
     meta(e) && h("div", { class: "u-meta" }, meta(e)),
     h("div", { class: "u-btns" }, btns, h("button", { class: "q-all", "data-pick": "ALL", onclick: () => assign(e, [...ALL]) }, "Alle")));
@@ -42,7 +42,7 @@ registerView("ohne-person", (state) => {
     recent.length > 0 && h("div", { class: "recent" },
       h("div", { class: "recent-h" }, "Eben zugewiesen"),
       recent.map((e) => h("div", { class: "recent-item", "data-assigned": e.id },
-        h("div", { class: "r-text" }, `${e.title} → ${namesOf(peopleOf(e))}`),
+        h("div", { class: "r-text" }, `${titleOf(e)} → ${namesOf(peopleOf(e))}`),
         h("button", { class: "r-undo", onclick: () => {
           justAssigned.delete(e.id);
           store.saveEvent(e.id, { people: [], manual: false });

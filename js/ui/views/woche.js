@@ -5,6 +5,7 @@ import { h, icon, avatar } from "../dom.js";
 import { buildWeek } from "../../logic/today.js";
 import { addDays, dayKey, fmtDay, startOfWeek } from "../../logic/dates.js";
 import { openNewEvent } from "../new-event.js";
+import { syncButton } from "../sync-button.js";
 
 let offset = 0;   // Wochen relativ zu heute
 const ROWS = [["ALL", "Alle"], ["C", "Claudia"], ["S", "Sandro"], ["M", "Mauro"], ["N", "Nino"]];
@@ -77,7 +78,7 @@ registerView("woche", (state) => {
   return h("div", { "data-view": "woche", class: "stack" },
     h("div", { class: "view-head" },
       h("div", {}, h("div", { class: "kicker" }, "Woche"), h("h1", {}, heading(week.days))),
-      h("div", { class: "wk-nav" },
+      h("div", { class: "wk-nav" }, syncButton(),
         h("button", { class: "wk-b", "data-week-prev": true, "aria-label": "Vorige Woche", onclick: go(-1) }, "‹"),
         h("button", { class: "wk-b wk-today", "data-week-today": true, onclick: go(0) }, "Heute"),
         h("button", { class: "wk-b", "data-week-next": true, "aria-label": "Nächste Woche", onclick: go(1) }, "›"),

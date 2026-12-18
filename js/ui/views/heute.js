@@ -6,6 +6,7 @@ import { h, icon, avatar } from "../dom.js";
 import { buildDay } from "../../logic/today.js";
 import { dayKey, fmtDay } from "../../logic/dates.js";
 import { isUnassigned } from "../fmt.js";
+import { syncButton } from "../sync-button.js";
 
 function item(k, it, state, today) {
   const p = PEOPLE[k];
@@ -46,7 +47,7 @@ registerView("heute", (state) => {
   const openShop = state.shopping.filter((s) => !s.done);
   const names = openShop.slice(0, 4).map((s) => s.name).join(", ") + (openShop.length > 4 ? " …" : "");
   return h("div", { "data-view": "heute", class: "stack" },
-    h("div", { class: "view-head" }, h("div", {}, h("div", { class: "kicker" }, "Heute"), h("h1", {}, fmtDay(now)))),
+    h("div", { class: "view-head" }, h("div", {}, h("div", { class: "kicker" }, "Heute"), h("h1", {}, fmtDay(now))), syncButton()),
     n > 0 && h("a", { class: "banner", href: "#/ohne-person" },
       h("span", { class: "banner-n" }, String(n)),
       h("span", { class: "banner-t" }, n === 1 ? "1 Termin ohne Person" : `${n} Termine ohne Person`), icon("chev", 16, 2.5)),

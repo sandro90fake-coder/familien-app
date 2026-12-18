@@ -1272,7 +1272,7 @@ def test_sw_caches_fonts_css_with_cors(page, vp):
     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
     page.reload(); page.wait_for_selector('input[type=email]')
     page.wait_for_timeout(300)
-    urls = page.evaluate("caches.open('familie-v3').then(c => c.keys()).then(k => k.map(r => r.url))")
+    urls = page.evaluate("caches.open('familie-v4').then(c => c.keys()).then(k => k.map(r => r.url))")
     assert any(u.startswith("https://fonts.googleapis.com/css2") for u in urls), urls
 
 
@@ -1469,6 +1469,74 @@ def test_app_event_edit(page, vp):
     assert e["people"] == ["C", "N"] and _local(e["start"]).strftime("%H:%M") == "13:30" and e["source"] == "app" and not e["deleted"]
     assert "13:30" in page.inner_text('[data-view="termin"] .t-when')
     assert len(page.evaluate("window.__fakeFb.snapshot('events')")) == 2         # nichts doppelt angelegt
+
+
+def _title_seed(**kw):
+    ev = {"id": "it", "title": "Zahnarzt", "subject": "Nino: Zahnarzt", "start": _iso(0, 16), "end": _iso(0, 17), "people": ["N"],
+          "source": "invite", "prompted": True, "invitedBy": "C", "deleted": False}
+    ev.update(kw)
+    return {"events": [ev]}
+
+
+def test_app_event_has_no_title_edit_button(page, vp):
+    open_app(page, seed={"events": [_ev_seed("ap", 1, source="app", manual=True)]})
+    _goto(page, "#/termin/ap")
+    page.wait_for_selector('[data-edit-event]')
+    assert page.locator('[data-edit-title]').count() == 0
+
+
+def test_invite_title_edit_persists(page, vp):
+    open_app(page, seed=_title_seed())
+    _goto(page, "#/termin/it")
+    page.wait_for_selector('[data-edit-title]')
+    assert "Zahnarzt" in page.inner_text('[data-view="termin"] .src')       # Betreff bleibt sichtbar
+    assert page.locator('[data-edit-event]').count() == 0
+    page.click('[data-edit-title]')
+    assert page.input_value('[data-title-input]') == "Zahnarzt"
+    page.fill('[data-title-input]', "")
+    page.click('[data-title-save]')
+    page.wait_for_selector('[data-title-error]:has-text("Bitte Titel eingeben")')
+    assert _ev(page, "it")["title"] == "Zahnarzt"
+    page.fill('[data-title-input]', "Zahnkontrolle Nino")
+    page.click('[data-title-save]')
+    page.wait_for_selector('[data-view="termin"] h1:has-text("Zahnkontrolle Nino")')
+    e = _ev(page, "it")
+    assert e["title"] == "Zahnkontrolle Nino" and e["titleManual"] is True and e["source"] == "invite" and e["subject"] == "Nino: Zahnarzt"
+    assert page.locator('[data-title-input]').count() == 0
+    assert "Nino: Zahnarzt" in page.inner_text('[data-view="termin"] .src')
+    _goto(page, "#/heute")
+    page.wait_for_selector('[data-view="heute"]')
+    page.wait_for_selector('[data-view="heute"] :text("Zahnkontrolle Nino")')
+    # Abbrechen verwirft
+    _goto(page, "#/termin/it")
+    page.click('[data-edit-title]')
+    page.fill('[data-title-input]', "Anders")
+    page.click('[data-title-cancel]')
+    page.wait_for_selector('[data-view="termin"] h1:has-text("Zahnkontrolle Nino")')
+    assert _ev(page, "it")["title"] == "Zahnkontrolle Nino"
+    for sel in ('[data-edit-title]', '[data-title-save]'):
+        if sel == '[data-title-save]':
+            page.click('[data-edit-title]')
+        assert page.locator(sel).first.bounding_box()["height"] >= 44
+
+
+def test_event_without_title_and_unreadable_source(page, vp):
+    open_app(page, seed=_title_seed(title="", subject="", invitedBy=""))
+    _goto(page, "#/termin/it")
+    page.wait_for_selector('[data-view="termin"] h1:has-text("Ohne Titel")')
+    assert "Aus Einladung (Betreff und Absender nicht lesbar)" in page.inner_text('[data-view="termin"] .src')
+    _goto(page, "#/heute")
+    page.wait_for_selector('[data-view="heute"] :text("Ohne Titel")')
+    _goto(page, "#/woche")
+    page.wait_for_selector('[data-view="woche"] :text("Ohne Titel")')
+
+
+def test_untitled_unassigned_in_list_and_popup(page, vp):
+    seed = _title_seed(title="", subject="", people=[], prompted=False)
+    open_app(page, seed=seed)
+    page.wait_for_selector('dialog.popup[open] h2:has-text("Ohne Titel")')
+    page.click('dialog.popup [data-later]')
+    page.wait_for_selector('[data-view="ohne-person"] .u-title:has-text("Ohne Titel")')
 
 
 def test_app_event_delete_with_confirm(page, vp):
@@ -1676,7 +1744,7 @@ def test_sw_precaches_firebase_sdk(page, vp):
     page.goto(BASE + "index.html")
     page.wait_for_selector('input[type=email]')
     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
-    urls = page.evaluate("caches.open('familie-v3').then(c => c.keys()).then(k => k.map(r => r.url))")
+    urls = page.evaluate("caches.open('familie-v4').then(c => c.keys()).then(k => k.map(r => r.url))")
     for f in ("firebase-app.js", "firebase-auth.js", "firebase-firestore.js"):
         assert f"https://www.gstatic.com/firebasejs/11.0.1/{f}" in urls, urls
 
@@ -1689,7 +1757,7 @@ def test_sw_install_survives_unreachable_sdk(page, vp):
     page.goto(BASE + "index.html")
     page.wait_for_selector('input[type=email]')
     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
-    assert page.evaluate("caches.open('familie-v3').then(c => c.keys()).then(k => k.length)") > 10
+    assert page.evaluate("caches.open('familie-v4').then(c => c.keys()).then(k => k.length)") > 10
 
 
 
@@ -1814,6 +1882,139 @@ def test_familie_photo_in_picker_and_link_hidden_in_kid_mode(page, vp):
     assert page.locator('[data-action="family-photos"]').count() == 0
 
 
+SYNC_URL = "https://script.google.com/macros/s/AKfycbTEST/exec?key=abc123"
+SYNC_SEED = {"config": [{"id": "sync", "url": SYNC_URL}]}
+
+
+def _sync_route(page, body, status=200, delay=0, hits=None):
+    def handle(route):
+        if hits is not None: hits.append(route.request.url)
+        route.fulfill(status=status, content_type="application/json", body=body,
+                      headers={"access-control-allow-origin": "*"})
+    page.route("https://script.google.com/**", handle)
+
+
+def test_sync_button_hidden_without_config(page, vp):
+    open_app(page)
+    page.wait_for_selector('[data-view="heute"]')
+    assert page.locator('[data-sync]').count() == 0
+    _goto(page, "#/woche")
+    page.wait_for_selector('[data-view="woche"]')
+    assert page.locator('[data-sync]').count() == 0
+
+
+def test_sync_button_shown_and_success(page, vp):
+    hits = []
+    _sync_route(page, '{"ok":true,"at":"2026-12-18T10:00:00.000Z"}', hits=hits)
+    open_app(page, seed=SYNC_SEED)
+    page.wait_for_selector('[data-view="heute"] [data-sync]')
+    b = page.locator('[data-sync]')
+    assert b.get_attribute("aria-label") == "Termine abholen"
+    box = b.bounding_box(); assert box["width"] >= 44 and box["height"] >= 44, box
+    b.click()
+    page.wait_for_selector('[data-toast]:has-text("Termine abgeholt")')
+    assert hits == [SYNC_URL], hits
+    _goto(page, "#/woche")
+    page.wait_for_selector('[data-view="woche"] [data-sync]')
+    page.click('[data-sync]')
+    page.wait_for_selector('[data-toast]:has-text("Termine abgeholt")')
+    assert len(hits) == 2
+
+
+def test_sync_button_spinner_disables_and_busy(page, vp):
+    state = {"release": None}
+    def handle(route):
+        import time
+        time.sleep(0.6)
+        route.fulfill(status=200, content_type="application/json", body='{"ok":true,"busy":true}',
+                      headers={"access-control-allow-origin": "*"})
+    page.route("https://script.google.com/**", handle)
+    open_app(page, seed=SYNC_SEED)
+    page.wait_for_selector('[data-sync]')
+    page.click('[data-sync]')
+    page.wait_for_selector('[data-sync].spinning:disabled')
+    page.wait_for_selector('[data-toast]:has-text("Wird gerade schon abgeholt")')
+    page.wait_for_selector('[data-sync]:not(.spinning):not(:disabled)')
+
+
+FAIL_MSG = "Abholen hat nicht geklappt – Link in «Familie & Fotos» prüfen"
+
+
+def _sync_fails(page, body, status):
+    _sync_route(page, body, status=status)
+    open_app(page, seed=SYNC_SEED)
+    page.wait_for_selector('[data-sync]')
+    page.click('[data-sync]')
+    page.wait_for_selector(f'[data-toast]:has-text("{FAIL_MSG}")')
+    page.wait_for_selector('[data-sync]:not(.spinning):not(:disabled)')
+
+
+def test_sync_button_resets_after_redraw_during_sync(page, vp):
+    held = []
+    page.route("https://script.google.com/**", lambda r: held.append(r))
+    open_app(page, seed=SYNC_SEED)
+    page.wait_for_selector('[data-sync]')
+    page.click('[data-sync]')
+    page.wait_for_selector('[data-sync].spinning')
+    page.evaluate("window.__fakeFb.add('shopping', {name: 'Milch', done: false})")   # Neuzeichnen mitten im Abholen
+    page.wait_for_selector('[data-shop-card], .shop-card:has-text("Milch")')
+    page.wait_for_function("window.__fakeFb && true")
+    for _ in range(50):
+        if held: break
+        page.wait_for_timeout(50)
+    held[0].fulfill(status=200, content_type="application/json", body='{"ok":true}', headers={"access-control-allow-origin": "*"})
+    page.wait_for_selector('[data-toast]:has-text("Termine abgeholt")')
+    page.wait_for_selector('[data-sync]:not(.spinning):not(:disabled)')
+
+
+def test_sync_button_non_json_is_failure(page, vp):
+    _sync_fails(page, "<html>Google Anmeldung</html>", 200)
+
+
+def test_sync_button_forbidden(page, vp):
+    _sync_fails(page, '{"ok":false,"error":"forbidden"}', 200)
+
+
+def test_sync_button_script_error(page, vp):
+    _sync_fails(page, '{"ok":false,"error":"Anmeldung fehlgeschlagen"}', 200)
+
+
+def test_sync_button_offline(page, vp):
+    hits = []
+    _sync_route(page, '{"ok":true}', hits=hits)
+    open_app(page, seed=SYNC_SEED)
+    page.wait_for_selector('[data-sync]')
+    page.evaluate("window.__fakeFb.setOnline(false)")
+    page.click('[data-sync]')
+    page.wait_for_selector(f'[data-toast]:has-text("{OFFLINE_MSG}")')
+    assert hits == []
+
+
+def test_sync_link_settings_validation_and_save(page, vp):
+    _open_familie(page)
+    assert page.locator('[data-sync]').count() == 0
+    assert page.locator('[data-sync-remove]').count() == 0
+    for bad in ("hallo", "https://script.google.com/macros/s/AKx/exec", "https://evil.example/macros/s/A/exec?key=a"):
+        page.fill('[data-sync-url]', bad)
+        page.click('[data-sync-save]')
+        page.wait_for_selector('[data-sync-error]:has-text("Bitte den Link aus Apps Script einfügen")')
+        assert page.evaluate("(window.__fakeFb.snapshot('config') || []).length") == 0
+    page.fill('[data-sync-url]', "  " + SYNC_URL + " ")
+    page.click('[data-sync-save]')
+    page.wait_for_selector('[data-sync-remove]')
+    assert page.inner_text('[data-sync-error]').strip() == ""
+    snap = page.evaluate("window.__fakeFb.snapshot('config')")
+    assert snap[0]["id"] == "sync" and snap[0]["url"] == SYNC_URL, snap
+    _goto(page, "#/heute")
+    page.wait_for_selector('[data-view="heute"] [data-sync]')
+    _goto(page, "#/familie")
+    page.click('[data-sync-remove]')
+    page.wait_for_selector('[data-sync-remove]', state="detached")
+    _goto(page, "#/heute")
+    page.wait_for_selector('[data-view="heute"]')
+    assert page.locator('[data-sync]').count() == 0
+
+
 TESTS = [test_login_shown, test_login_error, test_picker_and_shell,
          test_me_persists_and_switch, test_unknown_hash,
          test_scroll_preserved, test_typing_survives_data_change,
@@ -1843,7 +2044,10 @@ TESTS = [test_login_shown, test_login_error, test_picker_and_shell,
          test_pwa_offline_start, test_sw_serves_updated_file_fresh, test_sw_caches_fonts_css_with_cors,
          test_sw_stalled_network_falls_back_to_cache, test_no_sw_without_opt_in]
 
-TESTS += [test_no_offline_chip_after_warm_start, test_no_redraw_on_cache_flag_change_only, test_listeners_are_bounded,
+TESTS += [test_sync_button_hidden_without_config, test_sync_button_shown_and_success, test_sync_button_spinner_disables_and_busy,
+          test_sync_button_forbidden, test_sync_button_script_error,
+          test_sync_button_resets_after_redraw_during_sync, test_sync_button_non_json_is_failure, test_app_event_has_no_title_edit_button, test_sync_button_offline, test_sync_link_settings_validation_and_save,
+          test_no_offline_chip_after_warm_start, test_no_redraw_on_cache_flag_change_only, test_listeners_are_bounded,
           test_once_todo_archived_when_done_and_restored,
           test_once_todo_with_stars_and_several_people_archive,
           test_redemption_does_not_copy_image,
@@ -1851,7 +2055,8 @@ TESTS += [test_no_offline_chip_after_warm_start, test_no_redraw_on_cache_flag_ch
           test_offline_chip,
           test_invited_by_shows_name_everywhere,
           test_overdue_todo_hint,
-          test_app_event_edit,
+          test_app_event_edit, test_invite_title_edit_persists, test_event_without_title_and_unreadable_source,
+          test_untitled_unassigned_in_list_and_popup,
           test_app_event_delete_with_confirm,
           test_invite_event_not_editable_but_shows_location,
           test_popup_closes_when_assigned_elsewhere,

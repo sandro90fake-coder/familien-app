@@ -37,7 +37,7 @@ if (typeof window !== "undefined") {
 }
 
 export const store = {
-  state: { events: [], schedules: [], shopping: [], todos: [], done: [], kids: {}, people: {}, redemptions: [], me: readMe(),
+  state: { events: [], schedules: [], shopping: [], todos: [], done: [], kids: {}, people: {}, config: {}, redemptions: [], me: readMe(),
     error: null, offline: false },
   _subs: new Set(),
   _unsubs: [],
@@ -77,8 +77,15 @@ export const store = {
       this._markCache("people", meta && meta.fromCache);
       this._emit();
     }, onErr("people")));
+    // config: winzige Collection (Dokument «sync» mit dem Link für «Termine abholen»)
+    this._unsubs.push(fb.listen("config", (docs, meta) => {
+      if (meta && meta.metadataOnly) { this._markCache("config", meta.fromCache); return; }
+      this.state.config = Object.fromEntries(docs.map((d) => [d.id, d]));
+      this._markCache("config", meta && meta.fromCache);
+      this._emit();
+    }, onErr("config")));
   },
-  stop() { this._unsubs.forEach((u) => u()); this._unsubs = []; this._cache = {}; clearTimeout(this._cacheTimer); this._cacheStale = false; setPhotos([]); this.state.people = {}; },
+  stop() { this._unsubs.forEach((u) => u()); this._unsubs = []; this._cache = {}; clearTimeout(this._cacheTimer); this._cacheStale = false; setPhotos([]); this.state.people = {}; this.state.config = {}; },
 
   /** Nach Mitternacht / Rückkehr in die App: Abfragefenster neu setzen, falls der Tag gewechselt hat. */
   rollWindow() {
@@ -191,6 +198,11 @@ export const store = {
   savePhoto(key, dataUrl) {
     if (!fb.isOnline()) return Promise.reject(new Error("OFFLINE"));
     return fb.set("people", key, { photo: dataUrl || null, updatedAt: fb.serverTime() }, { merge: true });
+  },
+  /** Link für «Termine abholen» speichern oder (null) entfernen. OFFLINE als Error. */
+  saveSyncUrl(url) {
+    if (!fb.isOnline()) return Promise.reject(new Error("OFFLINE"));
+    return fb.set("config", "sync", { url: url || null, updatedAt: fb.serverTime() }, { merge: true });
   },
   saveKid(kid, patch) { return fb.set("kids", kid, patch, { merge: true }); },
   /** Truhe öffnen: Sterne abziehen und Einlösung festhalten (Transaktion). NOT_ENOUGH / OFFLINE als Error. */

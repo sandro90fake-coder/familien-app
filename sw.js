@@ -1,5 +1,5 @@
 // Service Worker: App-Hülle offline, Firebase-SDK zwischenspeichern, Datenabfragen nie.
-const CACHE = "familie-v3";
+const CACHE = "familie-v4";
 const SHELL = [
   "index.html",
   "css/app.css",
@@ -15,6 +15,7 @@ const SHELL = [
   "js/logic/photos.js",
   "js/logic/recurrence.js",
   "js/logic/schedule.js",
+  "js/logic/sync.js",
   "js/logic/today.js",
   "js/main.js",
   "js/store.js",
@@ -27,6 +28,7 @@ const SHELL = [
   "js/ui/new-event.js",
   "js/ui/popup.js",
   "js/ui/shell.js",
+  "js/ui/sync-button.js",
   "js/ui/toast.js",
   "js/ui/views/einkauf.js",
   "js/ui/views/familie.js",

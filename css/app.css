@@ -377,3 +377,20 @@ dialog.todo-ed[open] { max-height: 92vh; overflow-y: auto; }
 .pic-file-hidden { display: none; }
 .shell-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
 .avatar-photo { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+
+.t-title { display: flex; flex-direction: column; align-items: flex-start; }
+.t-title-edit { align-self: flex-start; padding: 0; }
+.t-title-form { display: flex; flex-direction: column; gap: 6px; }
+.t-title-form input[type=text] { height: 46px; border-radius: 14px; border: 2px solid #EADFD0; background: #fff; padding: 0 12px; font-size: 16px; color: var(--ink); min-width: 0; }
+
+/* Termine abholen */
+.sync-btn { width: 44px; height: 44px; min-width: 44px; border-radius: 50%; border: 0; background: #fff; color: var(--ink, #2B2D42); box-shadow: var(--shadow); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.sync-btn:disabled { opacity: 0.7; }
+.sync-btn.spinning .sync-ic { animation: sync-spin 1s linear infinite; }
+@keyframes sync-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sync-btn.spinning .sync-ic { animation: none; } .sync-btn.spinning { opacity: 0.6; } }
+.view-head > .sync-btn { flex: none; }
+.fam-sync { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+.fam-sync h2 { margin: 0; }
+.fam-sync-t { margin: 0; color: var(--muted); }
+.sync-input { width: 100%; min-height: 44px; border-radius: 12px; border: 2px solid #ddd; padding: 0 12px; font-size: 16px; box-sizing: border-box; }

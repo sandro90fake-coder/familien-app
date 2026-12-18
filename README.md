@@ -64,18 +64,29 @@ Das Skript meldet sich mit dem Familien-Login an (siehe Schritt 5), es braucht k
 - Für wen der Termin gilt, steht im Betreff: «Nino: Zahnarzt» oder «Mami + Nino: Elternabend». Ohne Namen fragt die App beim nächsten Öffnen nach.
 - Der Termin erscheint nach kurzer Zeit in der App.
 
+## Knopf «Termine abholen» einrichten
+
+Ohne diesen Schritt kommen neue Einladungen wie bisher nach etwa 15 Minuten. Mit dem Knopf holt die App sie sofort ab.
+
+1. In Apps Script (im Skript-Konto) oben die Funktion `createSyncKey` wählen und **Ausführen**. Der Schlüssel wird gespeichert und unter **Ausführungen** im Protokoll angezeigt. Ihn kopieren.
+2. **Bereitstellen › Neue Bereitstellung**, Typ **Web-App**, **Ausführen als: Ich**, **Zugriff: Jeder** (zwingend: sonst kann der Knopf das Skript nicht starten; geschützt wird der Link durch den Schlüssel), dann **Bereitstellen** und die **Web-App-URL** kopieren.
+3. In der App unten auf **Familie & Fotos** tippen, bei «Termine sofort abholen» den Link `<URL>?key=<Schlüssel>` einfügen und **Speichern**. Bei «Heute» und «Woche» erscheint nun der runde Knopf «Termine abholen».
+
+Nach jeder Änderung am Skript: **Bereitstellen › Bereitstellungen verwalten › Bearbeiten › Version: Neue Version**, sonst läuft die Web-App noch mit dem alten Code. Der Schlüssel schützt den Link: nicht weitergeben.
+
 ## Updates
 
 Mit Internet lädt die App immer die neueste Version. Ohne Internet benutzt sie die zuletzt gespeicherte Kopie. Nach einer Änderung der Dateien auf GitHub genügt es, die App zu schliessen und neu zu öffnen (GitHub Pages braucht nach dem Hochladen ein bis zwei Minuten).
 
 ## Für Entwickler
 
-Nach Änderungen an den Dateien in `sw.js` die Versionsnummer erhöhen (z. B. `familie-v3` › `familie-v4`) und neu hinzugekommene Dateien in die Liste `SHELL` eintragen. Alte Zwischenspeicher werden dann beim Start gelöscht.
+Nach Änderungen an den Dateien in `sw.js` die Versionsnummer erhöhen (z. B. `familie-v4` › `familie-v5`) und neu hinzugekommene Dateien in die Liste `SHELL` eintragen. Alte Zwischenspeicher werden dann beim Start gelöscht.
 
 ## Wenn etwas nicht geht
 
 - **Anmeldung klappt nicht:** Ist `DEINNAME.github.io` bei den Autorisierten Domains (Schritt 2)? Steht in den Regeln die richtige E-Mail statt `FAMILIEN-EMAIL` (Schritt 3)?
 - **Einladungen kommen nicht an:** In Apps Script unter **Ausführungen** das Protokoll lesen. Skripteigenschaften auf Tippfehler prüfen (besonders `MAILS` als gültiges JSON mit doppelten Anführungszeichen). Ist Schritt 4 «Von allen» gesetzt?
+- **Einladung kommt ohne Titel an:** Im App-Konto unter Kalender › Einstellungen › Freigabe die Berechtigung für das Skript-Konto auf «Änderungen an Terminen vornehmen» stellen (private Termine zeigen sonst nur «beschäftigt»).
 - **Rotes Banner «Keine Verbindung zu den Daten»:** Anmeldung und Firestore-Regeln prüfen (Schritt 3, E-Mail in Kleinbuchstaben).
 - **Banner «Zu viele Zugriffe heute»:** Das kostenlose Tagesbudget von Firestore ist aufgebraucht; es füllt sich am nächsten Tag wieder auf.
 - **Hinweis «Offline»:** Kein Internet oder Daten nur aus dem Zwischenspeicher; Änderungen werden später abgeglichen.
