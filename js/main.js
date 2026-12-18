@@ -9,6 +9,7 @@ import "./ui/views/todos.js";
 import "./ui/views/kinder.js";
 import "./ui/views/schatz.js";
 import "./ui/views/truhen.js";
+import "./ui/views/familie.js";
 import { initPopup } from "./ui/popup.js";
 
 mount(document.getElementById("app"));

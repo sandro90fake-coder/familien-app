@@ -70,7 +70,7 @@ Mit Internet lädt die App immer die neueste Version. Ohne Internet benutzt sie 
 
 ## Für Entwickler
 
-Nach Änderungen an den Dateien in `sw.js` die Versionsnummer erhöhen (`familie-v2` › `familie-v3`) und neu hinzugekommene Dateien in die Liste `SHELL` eintragen. Alte Zwischenspeicher werden dann beim Start gelöscht.
+Nach Änderungen an den Dateien in `sw.js` die Versionsnummer erhöhen (z. B. `familie-v3` › `familie-v4`) und neu hinzugekommene Dateien in die Liste `SHELL` eintragen. Alte Zwischenspeicher werden dann beim Start gelöscht.
 
 ## Wenn etwas nicht geht
 

@@ -1,4 +1,5 @@
 import { PEOPLE } from "../config.js";
+import { photoOf } from "../logic/photos.js";
 
 /** h("div", {class:"x", onclick:fn}, child, "text", [children]) */
 export function h(tag, attrs = {}, ...children) {
@@ -45,6 +46,12 @@ export function icon(name, size = 24, sw = 2) {
 /** Runder Personen-Avatar mit Buchstaben-Schlüssel. */
 export function avatar(key, size = 28, extra = {}) {
   const p = PEOPLE[key] || { name: String(key ?? "?"), tint: "#EEE", dark: "#444", strong: "#999" };
+  const photo = photoOf(key);
+  if (photo) {
+    return h("img", { class: "avatar avatar-photo", src: photo, alt: p.name, draggable: "false",
+      style: { width: size + "px", height: size + "px", flex: "none", borderRadius: "50%", objectFit: "cover",
+        background: p.tint, border: `${size >= 60 ? 4 : 2}px solid ${p.strong}`, boxSizing: "border-box", ...extra } });
+  }
   return h("div", {
     class: "avatar",
     "aria-label": p.name,

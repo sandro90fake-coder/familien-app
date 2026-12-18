@@ -10,7 +10,7 @@ const TABS = [
   ["To-dos", "list", "#/todos", ["todos"]],
   ["Kinder", "star", "#/kinder", ["kinder", "schatz", "truhen"]],
 ];
-const ROUTES = ["heute", "ohne-person", "termin", "woche", "plan", "einkauf", "todos", "kinder", "schatz", "truhen"];
+const ROUTES = ["heute", "ohne-person", "termin", "woche", "plan", "einkauf", "todos", "kinder", "schatz", "truhen", "familie"];
 
 const views = {};
 const live = {};          // optionale Direkt-Aktualisierung einer Ansicht, während ein Eingabefeld Fokus hat
@@ -122,8 +122,10 @@ function appScreen(root) {
     return;
   }
   const main = h("main", { class: "main" }, statusBits(), view,
-    h("button", { class: "btn-quiet", "data-action": "switch-person", onclick: () => store.setMe(null) },
-      `Person wechseln (${PEOPLE[store.state.me].name})`));
+    h("div", { class: "shell-foot" },
+      h("a", { class: "btn-quiet link-quiet", "data-action": "family-photos", href: "#/familie" }, "Familie & Fotos"),
+      h("button", { class: "btn-quiet", "data-action": "switch-person", onclick: () => store.setMe(null) },
+        `Person wechseln (${PEOPLE[store.state.me].name})`)));
   root.replaceChildren(h("div", { class: "app" }, nav("rail", route.name), main, nav("bar", route.name)));
   if (routeKey === lastRouteKey) main.scrollTop = prevScroll;
   lastRouteKey = routeKey;

@@ -1272,7 +1272,7 @@ def test_sw_caches_fonts_css_with_cors(page, vp):
     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
     page.reload(); page.wait_for_selector('input[type=email]')
     page.wait_for_timeout(300)
-    urls = page.evaluate("caches.open('familie-v2').then(c => c.keys()).then(k => k.map(r => r.url))")
+    urls = page.evaluate("caches.open('familie-v3').then(c => c.keys()).then(k => k.map(r => r.url))")
     assert any(u.startswith("https://fonts.googleapis.com/css2") for u in urls), urls
 
 
@@ -1676,7 +1676,7 @@ def test_sw_precaches_firebase_sdk(page, vp):
     page.goto(BASE + "index.html")
     page.wait_for_selector('input[type=email]')
     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
-    urls = page.evaluate("caches.open('familie-v2').then(c => c.keys()).then(k => k.map(r => r.url))")
+    urls = page.evaluate("caches.open('familie-v3').then(c => c.keys()).then(k => k.map(r => r.url))")
     for f in ("firebase-app.js", "firebase-auth.js", "firebase-firestore.js"):
         assert f"https://www.gstatic.com/firebasejs/11.0.1/{f}" in urls, urls
 
@@ -1689,7 +1689,7 @@ def test_sw_install_survives_unreachable_sdk(page, vp):
     page.goto(BASE + "index.html")
     page.wait_for_selector('input[type=email]')
     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
-    assert page.evaluate("caches.open('familie-v2').then(c => c.keys()).then(k => k.length)") > 10
+    assert page.evaluate("caches.open('familie-v3').then(c => c.keys()).then(k => k.length)") > 10
 
 
 
@@ -1713,6 +1713,105 @@ def test_no_redraw_on_cache_flag_change_only(page, vp):
     page.evaluate("window.__fakeFb.setFromCache(true)")
     page.wait_for_timeout(300)
     assert page.evaluate("document.querySelector('[data-view=\"heute\"] h1').dataset.mark") == "1"
+
+
+PHOTO_FILE = """([sel]) => {
+  const input = document.querySelector(sel);
+  const c = document.createElement('canvas'); c.width = 800; c.height = 600;
+  const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 800, 600);
+  g.addColorStop(0, '#f90'); g.addColorStop(1, '#39f'); x.fillStyle = g; x.fillRect(0, 0, 800, 600);
+  return new Promise((res) => c.toBlob((b) => {
+    const dt = new DataTransfer(); dt.items.add(new File([b], 'foto.png', { type: 'image/png' }));
+    input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); res(b.size);
+  }, 'image/png'));
+}"""
+
+
+def _pick_photo(page, key):
+    page.click(f'[data-photo-pick="{key}"]')      # setzt die Zielperson (Dateiauswahl bleibt unbeantwortet)
+    page.evaluate(PHOTO_FILE, ['[data-photo-input]'])
+
+
+def _open_familie(page):
+    open_app(page)
+    page.wait_for_selector('[data-view="heute"]')
+    page.click('[data-action="family-photos"]')
+    page.wait_for_selector('[data-view="familie"]')
+
+
+def test_familie_photo_upload_and_remove(page, vp):
+    _open_familie(page)
+    assert page.locator('[data-fam]').count() == 4
+    assert page.locator('[data-photo-input]').count() == 1
+    assert page.locator('[data-photo-remove]').count() == 0
+    assert page.get_attribute('[data-photo-input]', "accept") == "image/*"
+    _pick_photo(page, "N")
+    page.wait_for_selector('[data-fam="N"] img.avatar[alt="Nino"]')
+    doc = page.evaluate("window.__fakeFb.snapshot('people')")
+    d = doc["N"] if isinstance(doc, dict) else next(x for x in doc if x.get("id") == "N")
+    assert d["photo"].startswith("data:image/jpeg") and len(d["photo"]) <= 60 * 1024, len(d["photo"])
+    assert page.locator('[data-photo-remove="N"]').count() == 1 and page.locator('[data-photo-remove="M"]').count() == 0
+    _goto(page, "#/heute")
+    page.wait_for_selector('[data-person="N"] img.avatar[alt="Nino"]')
+    assert page.locator('[data-person="N"] img.avatar').first.evaluate("e => e.style.borderColor") != ""
+    _goto(page, "#/kinder")
+    page.wait_for_selector('[data-kid="N"] img.avatar')
+    assert page.locator('[data-kid="M"] img').count() == 0
+    _goto(page, "#/familie")
+    page.click('[data-photo-remove="N"]')
+    page.wait_for_selector('[data-fam="N"] div.avatar:has-text("N")')
+    assert page.locator('[data-fam="N"] img').count() == 0
+    _goto(page, "#/heute")
+    page.wait_for_selector('[data-person="N"] div.avatar')
+
+
+def test_familie_photo_too_large_and_unreadable(page, vp):
+    import tempfile
+    _open_familie(page)
+    page.evaluate("HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,' + 'A'.repeat(100 * 1024)")
+    _pick_photo(page, "M")
+    page.wait_for_selector('[data-photo-error="M"]:has-text("Das Bild ist zu gross")')
+    assert page.locator('[data-fam="M"] img').count() == 0
+    path = os.path.join(tempfile.mkdtemp(), "kaputt.txt")
+    open(path, "wb").write(b"kein Bild")
+    with page.expect_file_chooser() as fc:
+        page.click('[data-photo-pick="C"]')
+    fc.value.set_files(path)
+    page.wait_for_selector('[data-photo-error="C"]:has-text("Das Bild konnte nicht gelesen werden")')
+
+
+def test_familie_photo_save_error_and_cleared(page, vp):
+    _open_familie(page)
+    page.evaluate("import('/tests/fake-firebase.js').then(m => { m.fb.set = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); }; })")
+    _pick_photo(page, "N")
+    page.wait_for_selector('[data-photo-error="N"]:has-text("Speichern hat nicht geklappt")')
+    _goto(page, "#/heute"); page.wait_for_selector('[data-view="heute"]'); _goto(page, "#/familie")
+    page.wait_for_selector('[data-view="familie"]')
+    assert page.locator('[data-photo-error="N"]').inner_text() == ""
+    assert page.locator('[data-photo-input]').count() == 1
+
+
+def test_familie_photo_offline(page, vp):
+    _open_familie(page)
+    page.evaluate("window.__fakeFb.setOnline(false)")
+    _pick_photo(page, "S")
+    page.wait_for_selector(f'text={OFFLINE_MSG}')
+    assert page.locator('[data-fam="S"] img').count() == 0
+
+
+def test_familie_photo_in_picker_and_link_hidden_in_kid_mode(page, vp):
+    seed = {"people": [{"id": "M", "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}]}
+    page.add_init_script(f"window.__FAMILY_FB_FAKE_SEED__ = {__import__('json').dumps(seed)}")
+    page.goto(BASE + "index.html")
+    login(page)
+    page.wait_for_selector('h1:has-text("Wer bist du?")')
+    page.wait_for_selector('[data-pick="M"] img.avatar[alt="Mauro"]')
+    assert page.locator('[data-pick="N"] img').count() == 0
+    pick_person(page, "S")
+    page.wait_for_selector('[data-action="family-photos"]')
+    _goto(page, "#/kinder")
+    page.wait_for_selector('[data-kid="M"] img.avatar')
+    assert page.locator('[data-action="family-photos"]').count() == 0
 
 
 TESTS = [test_login_shown, test_login_error, test_picker_and_shell,
@@ -1766,7 +1865,9 @@ TESTS += [test_no_offline_chip_after_warm_start, test_no_redraw_on_cache_flag_ch
           test_todo_edit_replaces_repeat_fields,
           test_fake_merge_is_deep_and_replaces_arrays,
           test_sw_precaches_firebase_sdk,
-          test_sw_install_survives_unreachable_sdk]
+          test_sw_install_survives_unreachable_sdk,
+          test_familie_photo_upload_and_remove, test_familie_photo_too_large_and_unreadable,
+          test_familie_photo_save_error_and_cleared, test_familie_photo_offline, test_familie_photo_in_picker_and_link_hidden_in_kid_mode]
 
 
 def main():
@@ -1799,7 +1900,7 @@ def main():
                     import traceback
                     tb = traceback.extract_tb(e.__traceback__)
                     where = next((f"line {f.lineno}" for f in reversed(tb) if f.filename == __file__), "")
-                    print(f"FAIL {vp} {t.__name__} ({where}): {(str(e).splitlines() or [repr(e)])[0][:200]}")
+                    print(f"FAIL {vp} {t.__name__} ({where}): {(str(e).splitlines() or [repr(e)])[0][:200] + (" || " + " | ".join(str(e).splitlines()[1:12]) if os.environ.get("SMOKE_V") else "")}")
                 finally:
                     ctx.close()
         browser.close()

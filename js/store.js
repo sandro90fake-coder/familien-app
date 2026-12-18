@@ -2,6 +2,7 @@ import { fb } from "./firebase.js";
 import { addDays, dayKey } from "./logic/dates.js";
 import { KIDS } from "./config.js";
 import { kidData } from "./logic/chests.js";
+import { setPhotos } from "./logic/photos.js";
 
 const ME_KEY = "familie.me";
 const COLLECTIONS = { events: "events", schedules: "schedules", shopping: "shopping", todos: "todos", done: "todoDone", redemptions: "redemptions" };
@@ -36,7 +37,7 @@ if (typeof window !== "undefined") {
 }
 
 export const store = {
-  state: { events: [], schedules: [], shopping: [], todos: [], done: [], kids: {}, redemptions: [], me: readMe(),
+  state: { events: [], schedules: [], shopping: [], todos: [], done: [], kids: {}, people: {}, redemptions: [], me: readMe(),
     error: null, offline: false },
   _subs: new Set(),
   _unsubs: [],
@@ -68,8 +69,16 @@ export const store = {
       this._markCache("kids", meta && meta.fromCache);
       this._emit();
     }, onErr("kids")));
+    // people: winzige Collection (4 Dokumente) – ganz abonnieren
+    this._unsubs.push(fb.listen("people", (docs, meta) => {
+      if (meta && meta.metadataOnly) { this._markCache("people", meta.fromCache); return; }
+      setPhotos(docs);
+      this.state.people = Object.fromEntries(docs.map((d) => [d.id, d]));
+      this._markCache("people", meta && meta.fromCache);
+      this._emit();
+    }, onErr("people")));
   },
-  stop() { this._unsubs.forEach((u) => u()); this._unsubs = []; this._cache = {}; clearTimeout(this._cacheTimer); this._cacheStale = false; },
+  stop() { this._unsubs.forEach((u) => u()); this._unsubs = []; this._cache = {}; clearTimeout(this._cacheTimer); this._cacheStale = false; setPhotos([]); this.state.people = {}; },
 
   /** Nach Mitternacht / Rückkehr in die App: Abfragefenster neu setzen, falls der Tag gewechselt hat. */
   rollWindow() {
@@ -177,6 +186,11 @@ export const store = {
     const { id, ...data } = plan;
     if (id) return fb.set("schedules", id, data, { merge: false }).then(() => id);
     return fb.add("schedules", data);
+  },
+  /** Personenfoto speichern (dataUrl) oder entfernen (null). OFFLINE als Error. */
+  savePhoto(key, dataUrl) {
+    if (!fb.isOnline()) return Promise.reject(new Error("OFFLINE"));
+    return fb.set("people", key, { photo: dataUrl || null, updatedAt: fb.serverTime() }, { merge: true });
   },
   saveKid(kid, patch) { return fb.set("kids", kid, patch, { merge: true }); },
   /** Truhe öffnen: Sterne abziehen und Einlösung festhalten (Transaktion). NOT_ENOUGH / OFFLINE als Error. */

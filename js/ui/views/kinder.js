@@ -2,6 +2,7 @@ import { store } from "../../store.js";
 import { PEOPLE } from "../../config.js";
 import { registerView } from "../shell.js";
 import { h, icon, avatar } from "../dom.js";
+import { photoOf } from "../../logic/photos.js";
 import { KID_ICONS, kidIcon } from "../kid-icons.js";
 import { buildDay } from "../../logic/today.js";
 import { dayKey } from "../../logic/dates.js";
@@ -16,8 +17,8 @@ export function kidSwitch(kid, size) {
     ["M", "N"].map((id) => {
       const p = PEOPLE[id], on = id === kid;
       return h("button", { type: "button", class: "kid-pick", "data-kid": id, "aria-pressed": on ? "true" : "false", "aria-label": p.name,
-        style: { width: size + "px", height: size + "px", background: p.tint, color: p.dark, borderColor: p.strong, boxShadow: on ? `0 0 0 4px ${p.strong}` : "none" },
-        onclick: () => setKid(id) }, p.name[0]);
+        style: { width: size + "px", height: size + "px", background: p.tint, color: p.dark, borderColor: p.strong, boxShadow: on ? `0 0 0 4px ${p.strong}` : "none", overflow: "hidden" },
+        onclick: () => setKid(id) }, photoOf(id) ? avatar(id, size - 6, { border: "0" }) : p.name[0]);
     }));
 }
 

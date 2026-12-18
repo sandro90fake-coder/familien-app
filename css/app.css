@@ -366,3 +366,14 @@ dialog.todo-ed[open] { max-height: 92vh; overflow-y: auto; }
 .td-chooser .ne-who.on { background: var(--tint, #EEE); }
 .t-own { display: flex; gap: 10px; }
 .t-where { margin-top: 4px; font-weight: 700; color: var(--muted); font-size: 14px; }
+
+/* Familie & Fotos */
+.link-quiet { display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; text-decoration: none; }
+.fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.fam-card { background: #fff; border-radius: 24px; padding: 20px; box-shadow: 0 6px 24px rgba(43,45,66,0.10); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.fam-card h2 { margin: 0; font-size: 20px; }
+.fam-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fam-btns .btn, .fam-btns .btn-quiet { min-height: 44px; }
+.pic-file-hidden { display: none; }
+.shell-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
+.avatar-photo { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
