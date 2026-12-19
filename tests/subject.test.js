@@ -48,3 +48,10 @@ test("Name direkt vor Trenner: «Nino-Geburtstag» → Titel ohne führenden Str
   assert.deepEqual(p("Nino: - Fotograf"), { people: ["N"], title: "Fotograf" });
   assert.deepEqual(p("Papi: Velo-Service"), { people: ["S"], title: "Velo-Service" });   // Bindestrich im Titel bleibt
 });
+
+test("Weiterleitungs-Präfixe und Markierungen werden ignoriert", () => {
+  assert.deepEqual(p("FW: [EXTERNAL] Nino Augenarzt 10 Uhr"), { people: ["N"], title: "Augenarzt 10 Uhr" });
+  assert.deepEqual(p("WG: AW: Mauro: Kinderarzt"), { people: ["M"], title: "Kinderarzt" });
+  assert.deepEqual(p("Fwd: Familie: Grosi"), { people: ["C", "S", "M", "N"], title: "Grosi" });
+  assert.deepEqual(p("RE: Rechnung"), { people: [], title: "Rechnung" });
+});

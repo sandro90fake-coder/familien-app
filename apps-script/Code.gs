@@ -18,8 +18,12 @@ var ALIASES = {
 
 // ---------- reine Logik ----------
 
+// Weiterleitungs-/Antwort-Präfixe und Mail-Markierungen vor dem Namen ignorieren:
+// «FW: [EXTERNAL] Nino Augenarzt» → «Nino Augenarzt»
+var PREFIX_RE = /^\s*(?:(?:fwd?|wg|aw|re|tr|antw)\s*:\s*|\[[^\]]{1,30}\]\s*)+/i;
+
 function parseSubject(subject) {
-  var s = String(subject == null ? "" : subject);
+  var s = String(subject == null ? "" : subject).replace(PREFIX_RE, "");
   var people = [];
   var pos = 0; // Ende der letzten erkannten Namensgruppe
   var cur = 0;
